@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chung Sức - Trò Chơi Ghép Hình Cho Trẻ 4 Tuổi</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font chữ thân thiện cho trẻ em -->
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+    <!-- Thư viện tạo mã QR -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        body {
+            font-family: 'Quicksand', sans-serif;
+            touch-action: none;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        /* Khay 32 hình dạng lưới 4x8 trên màn hình chính */
+        .shape-tray-grid {
+            display: grid;
+            grid-template-columns: repeat(8, minmax(0, 1fr));
+            gap: 4px;
+        }
+        .canvas-board {
+            background-color: #ffffff;
+            background-image: radial-gradient(#e2e8f0 1.5px, transparent 1.5px);
+            background-size: 20px 20px;
+        }
+        .placed-shape {
+            position: absolute;
+            cursor: grab;
+            touch-action: none;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.12));
+            transition: transform 0.1s ease;
+        }
+        .placed-shape:active {
+            cursor: grabbing;
+            transform: translate(-50%, -50%) scale(1.08) !important;
+            z-index: 50 !important;
+        }
+        .tray-shape {
+            cursor: pointer;
+            transition: transform 0.15s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .tray-shape:active {
+            transform: scale(0.88);
+        }
+        @keyframes bounce-in {
+            0% { transform: translate(-50%, -50%) scale(0.3); opacity: 0; }
+            60% { transform: translate(-50%, -50%) scale(1.08); }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+        }
+        .animate-bounce-in {
+            animation: bounce-in 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 h-[100dvh] w-screen flex flex-col overflow-hidden">
+
+    <!-- Thông báo nổi (Không dùng alert) -->
+    <div id="toast-message" class="fixed top-4 left-1/2 transform -translate-x-1/2 z-[100] hidden bg-slate-800 text-white px-5 py-2.5 rounded-full shadow-xl font-bold text-sm sm:text-base transition-all duration-300">
+        Thông báo
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MÀN HÌNH 1: GIAO DIỆN CHÍNH (GIÁO VIÊN)   -->
+    <!-- ========================================== -->
+    <div id="host-view" class="flex flex-col h-full w-full p-2 sm:p-3 hidden">
+        <!-- Header -->
+        <header class="flex flex-wrap items-center justify-between bg-white rounded-2xl shadow-sm px-4 py-2 mb-2.5 border border-slate-200 shrink-0">
+            <div class="flex items-center gap-2">
+                <div class="text-2xl">🧩</div>
+                <h1 class="text-xl sm:text-2xl font-bold text-sky-700 tracking-wide">CHUNG SỨC</h1>
+            </div>
+            <div class="flex items-center gap-2">
+                <button id="btn-start-game" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-1.5 px-3 rounded-xl shadow text-xs sm:text-sm transition flex items-center gap-1">
+                    <span>▶️</span> Bắt đầu
+                </button>
+                <button id="btn-toggle-qr" class="bg-purple-500 hover:bg-purple-600 text-white font-bold py-1.5 px-3 rounded-xl shadow text-xs sm:text-sm transition flex items-center gap-1">
+                    <span>📱</span> Ẩn/Hiện QR
+                </button>
+                <button id="btn-reset-all" class="bg-rose-500 hover:bg-rose-600 text-white font-bold py-1.5 px-3 rounded-xl shadow text-xs sm:text-sm transition flex items-center gap-1">
+                    <span>🔄</span> Chơi lại
+                </button>
+            </div>
+        </header>
+
+        <!-- Nội dung chính: 2 đội (Đội 1 & Đội 2) -->
+        <div class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-3 min-h-0">
+            
+            <!-- ĐỘI 1 (Xanh dương nhạt) -->
+            <div class="flex flex-col bg-[#e0f2fe] rounded-3xl shadow-md border-2 border-[#bae6fd] p-3 overflow-hidden relative min-h-0">
+                <div class="flex justify-between items-center mb-1 shrink-0">
+                    <h2 class="text-2xl font-bold text-[#0369a1]">Đội 1</h2>
+                    <div class="flex items-center gap-2">
+                        <span id="team1-count" class="bg-white text-slate-700 font-bold px-3 py-1 rounded-full text-xs sm:text-sm shadow-sm">0 hình đã ghép</span>
+                        <button onclick="enterPlayerMode('team1')" class="bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-bold px-3 py-1 rounded-full shadow-sm transition">
+                            Chơi
+                        </button>
+                    </div>
+                </div>
+                <div class="mb-1 shrink-0">
+                    <span id="status-badge-team1" class="bg-white text-slate-700 font-bold text-[11px] px-2.5 py-0.5 rounded-full shadow-sm inline-block">Chờ kết nối</span>
+                </div>
+                <div class="bg-[#fef9c3] border border-[#fde047] rounded-xl py-1 px-3 text-center text-xs sm:text-sm font-bold text-slate-800 mb-1 shadow-sm shrink-0">
+                    <span id="banner-team1">⏳ Chờ máy chính bắt đầu</span>
+                </div>
+                <p class="text-center text-[11px] sm:text-xs font-bold text-slate-700 mb-1.5 shrink-0">Kéo một hình vào vùng ghép, rồi đến lượt bạn tiếp theo!</p>
+
+                <!-- Lưới 32 hình mẫu (4x8) -->
+                <div id="host-tray-team1" class="shape-tray-grid px-1 mb-2 shrink-0"></div>
+
+                <!-- Vùng ghép Đội 1 -->
+                <div class="flex-1 bg-white/95 rounded-2xl p-2 flex flex-col min-h-0 shadow-sm relative">
+                    <div class="text-xs sm:text-sm font-bold text-slate-800 mb-1 shrink-0">Vùng ghép Đội 1</div>
+                    <div id="live-board-team1" class="flex-1 w-full canvas-board relative overflow-hidden rounded-xl border-2 border-dashed border-sky-300">
+                        <div id="empty-team1" class="absolute top-2 left-3 text-slate-400 font-bold text-xs pointer-events-none">
+                            Kéo hình vào đây • Tự do lắp ghép
+                        </div>
+                    </div>
+                    <div class="text-[10px] sm:text-[11px] font-bold text-slate-600 mt-1 shrink-0">Kéo hoặc chạm để đặt hình vào vùng ghép.</div>
+                </div>
+
+                <!-- Mã QR Đội 1 nhỏ gọn -->
+                <div id="qr-overlay-team1" class="absolute bottom-3 right-3 bg-white/95 p-1.5 rounded-xl shadow-lg border-2 border-sky-300 flex flex-col items-center z-20 transition-all">
+                    <div id="qrcode-team1" class="mb-0.5"></div>
+                    <span class="text-[10px] font-bold text-sky-700 leading-tight">Quét Đội 1</span>
+                    <button onclick="copyTeamLink('team1')" class="mt-0.5 text-[9px] bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold px-1.5 py-0.5 rounded">📋 Chép link</button>
+                </div>
+            </div>
+
+            <!-- ĐỘI 2 (Hồng nhạt) -->
+            <div class="flex flex-col bg-[#fce7f3] rounded-3xl shadow-md border-2 border-[#fbcfe8] p-3 overflow-hidden relative min-h-0">
+                <div class="flex justify-between items-center mb-1 shrink-0">
+                    <h2 class="text-2xl font-bold text-[#be123c]">Đội 2</h2>
+                    <div class="flex items-center gap-2">
+                        <span id="team2-count" class="bg-white text-slate-700 font-bold px-3 py-1 rounded-full text-xs sm:text-sm shadow-sm">0 hình đã ghép</span>
+                        <button onclick="enterPlayerMode('team2')" class="bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold px-3 py-1 rounded-full shadow-sm transition">
+                            Chơi
+                        </button>
+                    </div>
+                </div>
+                <div class="mb-1 shrink-0">
+                    <span id="status-badge-team2" class="bg-white text-slate-700 font-bold text-[11px] px-2.5 py-0.5 rounded-full shadow-sm inline-block">Chờ kết nối</span>
+                </div>
+                <div class="bg-[#fef9c3] border border-[#fde047] rounded-xl py-1 px-3 text-center text-xs sm:text-sm font-bold text-slate-800 mb-1 shadow-sm shrink-0">
+                    <span id="banner-team2">⏳ Chờ máy chính bắt đầu</span>
+                </div>
+                <p class="text-center text-[11px] sm:text-xs font-bold text-slate-700 mb-1.5 shrink-0">Kéo một hình vào vùng ghép, rồi đến lượt bạn tiếp theo!</p>
+
+                <!-- Lưới 32 hình mẫu (4x8) -->
+                <div id="host-tray-team2" class="shape-tray-grid px-1 mb-2 shrink-0"></div>
+
+                <!-- Vùng ghép Đội 2 -->
+                <div class="flex-1 bg-white/95 rounded-2xl p-2 flex flex-col min-h-0 shadow-sm relative">
+                    <div class="text-xs sm:text-sm font-bold text-slate-800 mb-1 shrink-0">Vùng ghép Đội 2</div>
+                    <div id="live-board-team2" class="flex-1 w-full canvas-board relative overflow-hidden rounded-xl border-2 border-dashed border-sky-300">
+                        <div id="empty-team2" class="absolute top-2 left-3 text-slate-400 font-bold text-xs pointer-events-none">
+                            Kéo hình vào đây • Tự do lắp ghép
+                        </div>
+                    </div>
+                    <div class="text-[10px] sm:text-[11px] font-bold text-slate-600 mt-1 shrink-0">Kéo hoặc chạm để đặt hình vào vùng ghép.</div>
+                </div>
+
+                <!-- Mã QR Đội 2 nhỏ gọn -->
+                <div id="qr-overlay-team2" class="absolute bottom-3 right-3 bg-white/95 p-1.5 rounded-xl shadow-lg border-2 border-rose-300 flex flex-col items-center z-20 transition-all">
+                    <div id="qrcode-team2" class="mb-0.5"></div>
+                    <span class="text-[10px] font-bold text-rose-700 leading-tight">Quét Đội 2</span>
+                    <button onclick="copyTeamLink('team2')" class="mt-0.5 text-[9px] bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold px-1.5 py-0.5 rounded">📋 Chép link</button>
+                </div>
+            </div>
+
+        </div>
+        
+        <!-- Thanh trạng thái kết nối -->
+        <div class="mt-1.5 text-center text-xs text-slate-500 font-medium flex justify-center items-center gap-2 shrink-0">
+            <span id="sync-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>
+            <span id="sync-status-text">Sẵn sàng</span>
+            <span class="mx-1">|</span>
+            <span>Mã phòng: <strong id="room-code-display" class="text-sky-700">...</strong></span>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MÀN HÌNH 2: GIAO DIỆN TRẺ CHƠI (IPAD/PHONE)-->
+    <!-- ========================================== -->
+    <div id="player-view" class="flex flex-col h-[100dvh] w-full p-2 sm:p-3 overflow-hidden hidden">
+        <div id="player-card" class="flex flex-col h-full w-full rounded-3xl shadow-lg border-2 p-3 overflow-hidden bg-[#e0f2fe] border-[#bae6fd]">
+            <!-- Tiêu đề đội -->
+            <div class="flex items-center justify-between mb-1.5 shrink-0">
+                <div class="flex items-center gap-2">
+                    <h2 id="player-team-name" class="text-xl sm:text-2xl font-bold text-[#0369a1]">Đội 1</h2>
+                    <span id="player-count-badge" class="bg-white text-slate-700 font-bold px-2.5 py-0.5 rounded-full text-xs shadow-sm">0 hình đã ghép</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-clear-my-board" class="bg-white/90 hover:bg-white text-slate-700 font-bold px-2.5 py-1 rounded-full text-xs shadow-sm transition">
+                        🗑️ Xóa hết
+                    </button>
+                    <button onclick="exitPlayerMode()" class="bg-white/90 hover:bg-white text-slate-700 font-bold px-2.5 py-1 rounded-full text-xs shadow-sm transition">
+                        ↩️ Trang chủ
+                    </button>
+                </div>
+            </div>
+            <div class="bg-[#fef9c3] border border-[#fde047] rounded-xl py-1 px-3 text-center text-xs font-bold text-slate-800 mb-2 shadow-sm shrink-0">
+                ✨ Chạm vào hình ở bên trái để thêm, rồi kéo thả tự do ở vùng ghép bên phải nhé!
+            </div>
+
+            <!-- BỐ CỤC CHIA 2 CỘT: Khung chọn hình bên TRÁI, Bảng ghép bên PHẢI -->
+            <div class="flex-1 flex flex-row gap-3 min-h-0">
+                <!-- BÊN TRÁI: Khay 32 hình học (lưới 4 cột x 8 hàng) -->
+                <div class="w-[36%] sm:w-[30%] bg-white/90 rounded-2xl p-2 flex flex-col min-h-0 shadow-sm border border-white">
+                    <div class="text-xs sm:text-sm font-bold text-slate-700 text-center mb-1.5 shrink-0">Chọn hình (32)</div>
+                    <div id="shape-tray" class="grid grid-cols-4 gap-1.5 flex-1 content-start overflow-y-auto px-0.5">
+                        <!-- 32 hình học được tạo tự động bằng JS -->
+                    </div>
+                </div>
+
+                <!-- BÊN PHẢI: Vùng ghép hình tự do -->
+                <div class="flex-1 bg-white/95 rounded-2xl p-2.5 flex flex-col min-h-0 shadow-sm">
+                    <div id="player-board-title" class="text-xs sm:text-sm font-bold text-slate-800 mb-1 shrink-0">Vùng ghép Đội 1</div>
+                    <div id="player-canvas" class="flex-1 w-full canvas-board relative overflow-hidden rounded-xl border-2 border-dashed border-sky-300">
+                        <div id="player-hint" class="absolute top-2 left-3 text-slate-400 font-bold text-xs pointer-events-none select-none">
+                            Kéo hình vào đây • Tự do lắp ghép
+                        </div>
+                    </div>
+                    <div class="text-[10px] sm:text-[11px] font-bold text-slate-600 mt-1 shrink-0">Chạm giữ và kéo để di chuyển hình. Kéo xuống dưới cùng để xóa.</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Vùng thùng rác ẩn hiện khi kéo hình -->
+        <div id="trash-zone" class="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-rose-500 text-white px-5 py-2.5 rounded-full shadow-2xl font-bold text-sm flex items-center gap-2 z-40 transition-all duration-200 opacity-0 pointer-events-none scale-75">
+            <span class="text-lg">🗑️</span> Kéo vào đây để xóa hình
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- LOGIC ỨNG DỤNG & ĐỒNG BỘ TRỰC TUYẾN        -->
+    <!-- ========================================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ---- CẤU HÌNH FIREBASE (TUỲ CHỌN KHI UP LÊN GITHUB) ----
+        const CUSTOM_FIREBASE_CONFIG = { 
+  apiKey : "AIzaSyDaW_z79pXsKrUwd4V3lvMZOoLTxi4uPOE" , 
+  authDomain : "chungsuc-6f75e.firebaseapp.com" , 
+  databaseURL : "https://chungsuc-6f75e-default-rtdb.asia-southeast1.firebasedatabase.app" , 
+  projectId : "chungsuc-6f75e" , 
+  storageBucket : "chungsuc-6f75e.firebasestorage.app" , 
+  messagingSenderId : "295739272348" , 
+  appId : "1:295739272348:web:3f6178f47664809886d159" 
+};
+
+        // ---- BIẾN TRẠNG THÁI TOÀN CỤC ----
+        let db = null;
+        let currentUser = null;
+        let appId = typeof __app_id !== 'undefined' ? __app_id : 'chung-suc-app';
+        let activeTeam = null;
+        let isDraggingAny = false;
+        let syncTimeout = null;
+        let toastTimeout = null;
+        let roomStatus = 'waiting';
+
+        const teamShapes = {
+            team1: [],
+            team2: []
+        };
+
+        function getUrlParam(name) {
+            const searchParams = new URLSearchParams(window.location.search);
+            if (searchParams.get(name)) return searchParams.get(name);
+            const hashStr = window.location.hash.startsWith('#') ? window.location.hash.substring(1) : window.location.hash;
+            const hashParams = new URLSearchParams(hashStr);
+            return hashParams.get(name);
+        }
+
+        const currentTeamParam = getUrlParam('team');
+        const currentRoomId = getUrlParam('room') || localStorage.getItem('chungsuc_room') || 'P' + Math.floor(1000 + Math.random() * 9000);
+        localStorage.setItem('chungsuc_room', currentRoomId);
+
+        const SHAPE_SPEC = {
+            square:    { color: '#2563eb' },
+            circle:    { color: '#facc15' },
+            triangle:  { color: '#ef4444' },
+            rectangle: { color: '#22c55e' }
+        };
+
+        function showToast(msg, duration = 2200) {
+            const el = document.getElementById('toast-message');
+            if (!el) return;
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                el.classList.add('hidden');
+            }, duration);
+        }
+
+        async function initFirebase() {
+            const dot = document.getElementById('sync-status-dot');
+            const text = document.getElementById('sync-status-text');
+            try {
+                let firebaseConfig = CUSTOM_FIREBASE_CONFIG;
+                if (!firebaseConfig && typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    firebaseConfig = JSON.parse(__firebase_config);
+                }
+
+                if (!firebaseConfig) {
+                    if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 inline-block';
+                    if (text) text.textContent = 'Chế độ cục bộ (chơi trực tiếp trên máy này)';
+                    return;
+                }
+
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                currentUser = auth.currentUser;
+
+                if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block';
+                if (text) text.textContent = 'Đã kết nối đồng bộ trực tuyến';
+                listenToRoomUpdates();
+            } catch (err) {
+                console.warn('Chạy chế độ cục bộ:', err);
+                if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 inline-block';
+                if (text) text.textContent = 'Chế độ cục bộ (chơi trực tiếp trên máy này)';
+            }
+        }
+
+        function generate32Shapes() {
+            const shapes = [];
+            let idCounter = 1;
+
+            for (let i = 0; i < 8; i++) {
+                shapes.push({ templateId: `tpl-${idCounter++}`, type: 'square', color: SHAPE_SPEC.square.color, w: 38, h: 38 });
+                shapes.push({ templateId: `tpl-${idCounter++}`, type: 'circle', color: SHAPE_SPEC.circle.color, w: 38, h: 38 });
+                shapes.push({ templateId: `tpl-${idCounter++}`, type: 'triangle', color: SHAPE_SPEC.triangle.color, w: 42, h: 38 });
+                shapes.push({
+                    templateId: `tpl-${idCounter++}`,
+                    type: 'rectangle',
+                    color: SHAPE_SPEC.rectangle.color,
+                    orientation: 'horizontal',
+                    w: 48,
+                    h: 30
+                });
+            }
+
+            for (let i = shapes.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [shapes[i], shapes[j]] = [shapes[j], shapes[i]];
+            }
+            return shapes;
+        }
+
+        function createShapeSVG(type, color, w, h, orientation = 'horizontal') {
+            if (type === 'square') {
+                return `<svg width="${w}" height="${h}" viewBox="0 0 100 100" class="pointer-events-none">
+                    <rect x="4" y="4" width="92" height="92" rx="10" fill="${color}" stroke="#ffffff" stroke-width="5"/>
+                </svg>`;
+            }
+            if (type === 'circle') {
+                return `<svg width="${w}" height="${h}" viewBox="0 0 100 100" class="pointer-events-none">
+                    <circle cx="50" cy="50" r="46" fill="${color}" stroke="#ffffff" stroke-width="5"/>
+                </svg>`;
+            }
+            if (type === 'triangle') {
+                return `<svg width="${w}" height="${h}" viewBox="0 0 100 100" class="pointer-events-none">
+                    <polygon points="50,6 94,92 6,92" fill="${color}" stroke="#ffffff" stroke-width="5" stroke-linejoin="round"/>
+                </svg>`;
+            }
+            if (type === 'rectangle') {
+                if (orientation === 'vertical') {
+                    return `<svg width="${w}" height="${h}" viewBox="0 0 60 100" class="pointer-events-none">
+                        <rect x="4" y="4" width="52" height="92" rx="8" fill="${color}" stroke="#ffffff" stroke-width="5"/>
+                    </svg>`;
+                }
+                return `<svg width="${w}" height="${h}" viewBox="0 0 100 60" class="pointer-events-none">
+                    <rect x="4" y="4" width="92" height="52" rx="8" fill="${color}" stroke="#ffffff" stroke-width="5"/>
+                </svg>`;
+            }
+            return '';
+        }
+
+        function renderLiveBoard(teamKey) {
+            const board = document.getElementById(`live-board-${teamKey}`);
+            const countEl = document.getElementById(`${teamKey}-count`);
+            const emptyEl = document.getElementById(`empty-${teamKey}`);
+            if (!board) return;
+
+            const shapes = [...(teamShapes[teamKey] || [])].sort((a, b) => (a.z || 1) - (b.z || 1));
+            if (countEl) countEl.textContent = `${shapes.length} hình đã ghép`;
+            if (emptyEl) emptyEl.style.display = shapes.length === 0 ? 'block' : 'none';
+
+            board.querySelectorAll('.live-shape-item').forEach(el => el.remove());
+
+            shapes.forEach(s => {
+                const div = document.createElement('div');
+                div.className = 'live-shape-item absolute pointer-events-none';
+                div.style.left = `${s.x}%`;
+                div.style.top = `${s.y}%`;
+                div.style.transform = 'translate(-50%, -50%)';
+                div.style.zIndex = s.z || 1;
+                div.style.width = `${(s.w / 640) * 100}%`;
+                div.style.height = 'auto';
+                div.innerHTML = createShapeSVG(s.type, s.color, '100%', '100%', s.orientation);
+                const svgEl = div.querySelector('svg');
+                if (svgEl) {
+                    svgEl.setAttribute('style', 'width: 100%; height: auto; display: block;');
+                }
+                board.appendChild(div);
+            });
+        }
+
+        async function saveTeamShapes(teamKey, immediate = false) {
+            if (!db || !currentUser) return;
+            const doSave = async () => {
+                try {
+                    const docRef = doc(db, 'artifacts', appId, 'public', 'data', `chungsuc_${currentRoomId}`, teamKey);
+                    await setDoc(docRef, {
+                        shapes: teamShapes[teamKey] || [],
+                        connected: true,
+                        updatedAt: Date.now()
+                    }, { merge: true });
+                } catch (e) {
+                    console.error('Lỗi lưu dữ liệu:', e);
+                }
+            };
+            if (immediate) {
+                if (syncTimeout) clearTimeout(syncTimeout);
+                doSave();
+            } else {
+                if (syncTimeout) clearTimeout(syncTimeout);
+                syncTimeout = setTimeout(doSave, 120);
+            }
+        }
+
+        async function markTeamConnected(teamKey) {
+            if (!db || !currentUser) return;
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', `chungsuc_${currentRoomId}`, teamKey);
+                await setDoc(docRef, {
+                    connected: true,
+                    lastSeen: Date.now()
+                }, { merge: true });
+            } catch (e) {
+                console.error('Lỗi cập nhật kết nối đội:', e);
+            }
+        }
+
+        async function saveRoomStatus(status) {
+            roomStatus = status;
+            if (!db || !currentUser) return;
+            try {
+                const metaRef = doc(db, 'artifacts', appId, 'public', 'data', `chungsuc_${currentRoomId}`, 'meta');
+                await setDoc(metaRef, { status, updatedAt: Date.now() }, { merge: true });
+            } catch (e) {
+                console.error('Lỗi cập nhật trạng thái phòng:', e);
+            }
+        }
+
+        function renderHostTrays() {
+            ['team1', 'team2'].forEach(teamKey => {
+                const container = document.getElementById(`host-tray-${teamKey}`);
+                if (!container) return;
+                container.innerHTML = '';
+                const shapes = generate32Shapes();
+                shapes.forEach(item => {
+                    const cell = document.createElement('div');
+                    cell.className = 'flex items-center justify-center p-0.5';
+                    cell.innerHTML = createShapeSVG(item.type, item.color, Math.round(item.w * 0.68), Math.round(item.h * 0.68), item.orientation);
+                    container.appendChild(cell);
+                });
+            });
+        }
+
+        function renderShapeTray() {
+            const tray = document.getElementById('shape-tray');
+            if (!tray) return;
+            tray.innerHTML = '';
+            const trayShapes = generate32Shapes();
+
+            trayShapes.forEach(item => {
+                const btn = document.createElement('div');
+                btn.className = 'tray-shape p-0.5 rounded-lg hover:bg-sky-50 transition';
+                btn.innerHTML = createShapeSVG(item.type, item.color, Math.round(item.w * 0.78), Math.round(item.h * 0.78), item.orientation);
+
+                btn.addEventListener('click', () => {
+                    if (!activeTeam) return;
+                    const randOffsetX = (Math.random() - 0.5) * 24;
+                    const randOffsetY = (Math.random() - 0.5) * 24;
+                    const newShape = {
+                        id: 's-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+                        type: item.type,
+                        color: item.color,
+                        orientation: 'horizontal',
+                        w: item.w,
+                        h: item.h,
+                        x: Number(Math.min(86, Math.max(14, 50 + randOffsetX)).toFixed(2)),
+                        y: Number(Math.min(84, Math.max(16, 50 + randOffsetY)).toFixed(2)),
+                        z: (teamShapes[activeTeam].length || 0) + 1
+                    };
+                    teamShapes[activeTeam].push(newShape);
+                    appendSingleShapeToCanvas(newShape);
+                    updatePlayerCountBadge();
+                    saveTeamShapes(activeTeam, true);
+                    btn.remove();
+                });
+
+                tray.appendChild(btn);
+            });
+        }
+
+        function updatePlayerCountBadge() {
+            const badge = document.getElementById('player-count-badge');
+            if (badge && activeTeam) {
+                badge.textContent = `${teamShapes[activeTeam].length} hình đã ghép`;
+            }
+        }
+
+        function listenToRoomUpdates() {
+            if (!db || !currentUser) return;
+            ['team1', 'team2'].forEach(teamKey => {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', `chungsuc_${currentRoomId}`, teamKey);
+                onSnapshot(docRef, (snapshot) => {
+                    if (snapshot.exists()) {
+                        const data = snapshot.data();
+                        const badgeEl = document.getElementById(`status-badge-${teamKey}`);
+                        if (badgeEl && data.connected) {
+                            badgeEl.textContent = 'Đã kết nối';
+                            badgeEl.className = 'bg-emerald-100 text-emerald-700 font-bold text-[11px] px-2.5 py-0.5 rounded-full shadow-sm inline-block';
+                        }
+                        if (activeTeam === teamKey && isDraggingAny) return;
+                        teamShapes[teamKey] = Array.isArray(data.shapes) ? data.shapes : [];
+                        renderLiveBoard(teamKey);
+                    }
+                }, (error) => {
+                    console.error(`Lỗi lắng nghe ${teamKey}:`, error);
+                });
+            });
+
+            const metaRef = doc(db, 'artifacts', appId, 'public', 'data', `chungsuc_${currentRoomId}`, 'meta');
+            onSnapshot(metaRef, (snapshot) => {
+                if (snapshot.exists()) {
+                    const data = snapshot.data();
+                    if (data.status === 'playing') {
+                        roomStatus = 'playing';
+                        const b1 = document.getElementById('banner-team1');
+                        const b2 = document.getElementById('banner-team2');
+                        if (b1) b1.textContent = '🎮 Đang chơi - Hãy ghép hình thật đẹp nhé!';
+                        if (b2) b2.textContent = '🎮 Đang chơi - Hãy ghép hình thật đẹp nhé!';
+                    }
+                }
+            }, (error) => {
+                console.error('Lỗi lắng nghe trạng thái phòng:', error);
+            });
+        }
+
+        function getTeamUrl(teamKey) {
+            const cleanBaseUrl = window.location.href.split('#')[0].split('?')[0];
+            return `${cleanBaseUrl}?room=${encodeURIComponent(currentRoomId)}&team=${teamKey}#room=${encodeURIComponent(currentRoomId)}&team=${teamKey}`;
+        }
+
+        window.copyTeamLink = function(teamKey) {
+            const url = getTeamUrl(teamKey);
+            const tempInput = document.createElement('input');
+            tempInput.value = url;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand('copy');
+                showToast(`Đã chép link ${teamKey === 'team1' ? 'Đội 1' : 'Đội 2'}!`);
+            } catch (err) {
+                showToast('Không thể chép link tự động.');
+            }
+            document.body.removeChild(tempInput);
+        };
+
+        function generateQRCodes() {
+            const roomDisplay = document.getElementById('room-code-display');
+            if (roomDisplay) roomDisplay.textContent = currentRoomId;
+
+            const qr1El = document.getElementById('qrcode-team1');
+            const qr2El = document.getElementById('qrcode-team2');
+            if (!qr1El || !qr2El) return;
+
+            qr1El.innerHTML = '';
+            qr2El.innerHTML = '';
+
+            try {
+                new QRCode(qr1El, {
+                    text: getTeamUrl('team1'),
+                    width: 76,
+                    height: 76,
+                    colorDark: "#0284c7",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+                new QRCode(qr2El, {
+                    text: getTeamUrl('team2'),
+                    width: 76,
+                    height: 76,
+                    colorDark: "#e11d48",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            } catch (e) {
+                console.error("Không thể tạo QR:", e);
+            }
+        }
+
+        function appendSingleShapeToCanvas(s) {
+            const canvas = document.getElementById('player-canvas');
+            const hint = document.getElementById('player-hint');
+            if (!canvas || !activeTeam) return;
+            if (hint) hint.style.display = 'none';
+
+            const el = document.createElement('div');
+            el.className = 'placed-shape animate-bounce-in';
+            el.dataset.id = s.id;
+            el.style.left = `${s.x}%`;
+            el.style.top = `${s.y}%`;
+            el.style.transform = 'translate(-50%, -50%)';
+            el.style.zIndex = s.z || 1;
+            el.style.width = `${(s.w / 640) * 100}%`;
+            el.style.height = 'auto';
+            el.innerHTML = createShapeSVG(s.type, s.color, '100%', '100%', s.orientation);
+            const svgEl = el.querySelector('svg');
+            if (svgEl) {
+                svgEl.setAttribute('style', 'width: 100%; height: auto; display: block;');
+            }
+
+            enableDrag(el, s, canvas);
+            canvas.appendChild(el);
+        }
+
+        function renderPlayerCanvas() {
+            const canvas = document.getElementById('player-canvas');
+            const hint = document.getElementById('player-hint');
+            if (!canvas || !activeTeam) return;
+
+            const shapes = [...(teamShapes[activeTeam] || [])].sort((a, b) => (a.z || 1) - (b.z || 1));
+            if (hint) hint.style.display = shapes.length === 0 ? 'block' : 'none';
+
+            canvas.querySelectorAll('.placed-shape').forEach(el => el.remove());
+            shapes.forEach(s => appendSingleShapeToCanvas(s));
+            updatePlayerCountBadge();
+        }
+
+        function enableDrag(el, shapeData, canvas) {
+            let isDragging = false;
+            const trashZone = document.getElementById('trash-zone');
+
+            const startDrag = () => {
+                isDragging = true;
+                isDraggingAny = true;
+                const maxZ = teamShapes[activeTeam].reduce((m, item) => Math.max(m, item.z || 1), 1);
+                shapeData.z = maxZ + 1;
+                el.style.zIndex = shapeData.z;
+                el.classList.remove('animate-bounce-in');
+
+                if (trashZone) {
+                    trashZone.classList.remove('opacity-0', 'pointer-events-none', 'scale-75');
+                    trashZone.classList.add('opacity-100', 'scale-100');
+                }
+            };
+
+            const moveDrag = (e) => {
+                if (!isDragging) return;
+                if (e.cancelable) e.preventDefault();
+
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                const rect = canvas.getBoundingClientRect();
+
+                let pctX = ((clientX - rect.left) / rect.width) * 100;
+                let pctY = ((clientY - rect.top) / rect.height) * 100;
+
+                pctX = Math.max(5, Math.min(95, pctX));
+                pctY = Math.max(5, Math.min(95, pctY));
+
+                shapeData.x = Number(pctX.toFixed(2));
+                shapeData.y = Number(pctY.toFixed(2));
+
+                el.style.left = `${shapeData.x}%`;
+                el.style.top = `${shapeData.y}%`;
+
+                saveTeamShapes(activeTeam, false);
+            };
+
+            const endDrag = () => {
+                if (!isDragging) return;
+                isDragging = false;
+                isDraggingAny = false;
+
+                if (trashZone) {
+                    const trashRect = trashZone.getBoundingClientRect();
+                    const elRect = el.getBoundingClientRect();
+                    const centerX = elRect.left + elRect.width / 2;
+                    const centerY = elRect.top + elRect.height / 2;
+
+                    if (centerX >= trashRect.left && centerX <= trashRect.right &&
+                        centerY >= trashRect.top && centerY <= trashRect.bottom) {
+                        teamShapes[activeTeam] = teamShapes[activeTeam].filter(s => s.id !== shapeData.id);
+                        el.remove();
+                        if (teamShapes[activeTeam].length === 0) {
+                            const hint = document.getElementById('player-hint');
+                            if (hint) hint.style.display = 'block';
+                        }
+                        updatePlayerCountBadge();
+                        showToast('Đã xóa hình!', 1000);
+                    }
+
+                    trashZone.classList.add('opacity-0', 'pointer-events-none', 'scale-75');
+                    trashZone.classList.remove('opacity-100', 'scale-100');
+                }
+
+                saveTeamShapes(activeTeam, true);
+            };
+
+            el.addEventListener('mousedown', startDrag);
+            el.addEventListener('touchstart', startDrag, { passive: true });
+            window.addEventListener('mousemove', moveDrag);
+            window.addEventListener('touchmove', moveDrag, { passive: false });
+            window.addEventListener('mouseup', endDrag);
+            window.addEventListener('touchend', endDrag);
+        }
+
+        window.enterPlayerMode = function(teamKey) {
+            activeTeam = teamKey;
+            document.getElementById('host-view').classList.add('hidden');
+            document.getElementById('player-view').classList.remove('hidden');
+
+            const card = document.getElementById('player-card');
+            const nameEl = document.getElementById('player-team-name');
+            const boardTitle = document.getElementById('player-board-title');
+
+            if (teamKey === 'team1') {
+                card.className = 'flex flex-col h-full w-full rounded-3xl shadow-lg border-2 p-3 overflow-hidden bg-[#e0f2fe] border-[#bae6fd]';
+                nameEl.className = 'text-xl sm:text-2xl font-bold text-[#0369a1]';
+                nameEl.textContent = 'Đội 1';
+                boardTitle.textContent = 'Vùng ghép Đội 1';
+            } else {
+                card.className = 'flex flex-col h-full w-full rounded-3xl shadow-lg border-2 p-3 overflow-hidden bg-[#fce7f3] border-[#fbcfe8]';
+                nameEl.className = 'text-xl sm:text-2xl font-bold text-[#be123c]';
+                nameEl.textContent = 'Đội 2';
+                boardTitle.textContent = 'Vùng ghép Đội 2';
+            }
+
+            renderShapeTray();
+            renderPlayerCanvas();
+            markTeamConnected(teamKey);
+        };
+
+        window.exitPlayerMode = function() {
+            activeTeam = null;
+            document.getElementById('player-view').classList.add('hidden');
+            document.getElementById('host-view').classList.remove('hidden');
+            renderLiveBoard('team1');
+            renderLiveBoard('team2');
+        };
+
+        document.getElementById('btn-start-game').addEventListener('click', () => {
+            document.getElementById('banner-team1').textContent = '🎮 Đang chơi - Hãy ghép hình thật đẹp nhé!';
+            document.getElementById('banner-team2').textContent = '🎮 Đang chơi - Hãy ghép hình thật đẹp nhé!';
+            document.getElementById('status-badge-team1').textContent = 'Đang hoạt động';
+            document.getElementById('status-badge-team2').textContent = 'Đang hoạt động';
+            saveRoomStatus('playing');
+            showToast('Trò chơi đã bắt đầu!');
+        });
+
+        document.getElementById('btn-toggle-qr').addEventListener('click', () => {
+            const qr1 = document.getElementById('qr-overlay-team1');
+            const qr2 = document.getElementById('qr-overlay-team2');
+            if (qr1.classList.contains('hidden')) {
+                qr1.classList.remove('hidden');
+                qr2.classList.remove('hidden');
+            } else {
+                qr1.classList.add('hidden');
+                qr2.classList.add('hidden');
+            }
+        });
+
+        document.getElementById('btn-reset-all').addEventListener('click', () => {
+            teamShapes.team1 = [];
+            teamShapes.team2 = [];
+            renderLiveBoard('team1');
+            renderLiveBoard('team2');
+            saveTeamShapes('team1', true);
+            saveTeamShapes('team2', true);
+            showToast('Đã làm mới bảng của cả 2 đội!');
+        });
+
+        document.getElementById('btn-clear-my-board').addEventListener('click', () => {
+            if (!activeTeam) return;
+            teamShapes[activeTeam] = [];
+            renderShapeTray();
+            renderPlayerCanvas();
+            saveTeamShapes(activeTeam, true);
+            showToast('Đã xóa hết hình trên bảng!');
+        });
+
+        window.addEventListener('load', () => {
+            initFirebase();
+
+            if (currentTeamParam === 'team1' || currentTeamParam === 'team2') {
+                enterPlayerMode(currentTeamParam);
+            } else {
+                document.getElementById('host-view').classList.remove('hidden');
+                renderHostTrays();
+                generateQRCodes();
+                renderLiveBoard('team1');
+                renderLiveBoard('team2');
+            }
+        });
+    </script>
+</body>
+</html>
